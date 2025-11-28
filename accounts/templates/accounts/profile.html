@@ -3,45 +3,109 @@
 {% block title %}Profile{% endblock %}
 
 {% block content %}
-<div class="row justify-content-center mt-5">
-    <div class="col-md-6">
-        <div class="card shadow-lg border-0">
+<div class="row justify-content-center">
+    <div class="col-md-8 col-lg-6">
+        <div class="card shadow-lg">
             <div class="card-header bg-primary text-white text-center">
-                <h3 class="mb-0">Profile</h3>
+                <h3 class="mb-0">
+                    <i class="bi bi-person-circle"></i> User Profile
+                </h3>
             </div>
             <div class="card-body p-0">
-                <table class="table mb-0 table-hover">
-                    <tbody>
-                        <tr class="border-bottom">
-                            <th scope="row" class="text-end bg-light px-3 py-2">Username:</th>
-                            <td class="text-start px-3 py-2">{{ profile.user.username }}</td>
-                        </tr>
-                        <tr class="border-bottom">
-                            <th scope="row" class="text-end bg-light px-3 py-2">Email:</th>
-                            <td class="text-start px-3 py-2">{{ profile.user.email }}</td>
-                        </tr>
-                        <tr class="border-bottom">
-                            <th scope="row" class="text-end bg-light px-3 py-2">Mobile Number:</th>
-                            <td class="text-start px-3 py-2">{{ profile.mobile_number }}</td>
-                        </tr>
-                        <tr class="border-bottom">
-                            <th scope="row" class="text-end bg-light px-3 py-2">Account Type:</th>
-                            <td class="text-start px-3 py-2">{{ profile.account_type }}</td>
-                        </tr>
-                        <tr class="border-bottom">
-                            <th scope="row" class="text-end bg-light px-3 py-2">Account Number:</th>
-                            <td class="text-start px-3 py-2">{{ profile.account_number }}</td>
-                        </tr>
-                        <tr>
-                            <th scope="row" class="text-end bg-light px-3 py-2">Balance:</th>
-                            <td class="text-start px-3 py-2">
-                                <span class="{% if profile.balance < 1000 %}text-danger fw-bold{% else %}text-success fw-bold{% endif %}">
-                                    ${{ profile.balance|floatformat:2 }}
-                                </span>
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
+                <div class="p-4">
+                    <div class="text-center mb-4">
+                        <div class="bg-primary text-white rounded-circle d-inline-flex align-items-center justify-content-center" 
+                             style="width: 80px; height: 80px; font-size: 2.5rem;">
+                            <i class="bi bi-person-fill"></i>
+                        </div>
+                    </div>
+                    
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <div class="card bg-light border-0">
+                                <div class="card-body">
+                                    <div class="d-flex align-items-center">
+                                        <i class="bi bi-person-badge text-primary fs-4 me-3"></i>
+                                        <div>
+                                            <small class="text-muted d-block">Username</small>
+                                            <strong>{{ profile.user.username }}</strong>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="col-12">
+                            <div class="card bg-light border-0">
+                                <div class="card-body">
+                                    <div class="d-flex align-items-center">
+                                        <i class="bi bi-envelope text-primary fs-4 me-3"></i>
+                                        <div>
+                                            <small class="text-muted d-block">Email</small>
+                                            <strong>{{ profile.user.email }}</strong>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="col-12">
+                            <div class="card bg-light border-0">
+                                <div class="card-body">
+                                    <div class="d-flex align-items-center">
+                                        <i class="bi bi-telephone text-primary fs-4 me-3"></i>
+                                        <div>
+                                            <small class="text-muted d-block">Phone Number</small>
+                                            <strong>{{ profile.phone_number }}</strong>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="col-12">
+                            <div class="card bg-light border-0">
+                                <div class="card-body">
+                                    <div class="d-flex align-items-center">
+                                        <i class="bi bi-bank text-primary fs-4 me-3"></i>
+                                        <div>
+                                            <small class="text-muted d-block">Account Type</small>
+                                            <strong>{{ profile.account_type|title }}</strong>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="col-12">
+                            <div class="card bg-light border-0">
+                                <div class="card-body">
+                                    <div class="d-flex align-items-center">
+                                        <i class="bi bi-credit-card text-primary fs-4 me-3"></i>
+                                        <div>
+                                            <small class="text-muted d-block">Account Number</small>
+                                            <strong>{{ profile.account_number }}</strong>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="col-12">
+                            <div class="card {% if profile.balance < 1000 %}bg-danger{% else %}bg-success{% endif %} text-white border-0">
+                                <div class="card-body text-center">
+                                    <div class="d-flex align-items-center justify-content-center">
+                                        <i class="bi bi-wallet2 fs-4 me-3"></i>
+                                        <div>
+                                            <small class="d-block opacity-75">Account Balance</small>
+                                            <h3 class="mb-0 fw-bold">${{ profile.balance|floatformat:2 }}</h3>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
     </div>

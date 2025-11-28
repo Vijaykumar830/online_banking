@@ -72,47 +72,86 @@ def transfer(request):
         form = TransferForm(request.POST)
         if form.is_valid():
             recipient_account_number = form.cleaned_data['recipient_account_number']
+            recipient_name = form.cleaned_data['recipient_name']
+            secret_pin = form.cleaned_data['secret_pin']
             amount = form.cleaned_data['amount']
 
             try:
+                # Get sender profile and try fetching the recipient profile (optional)
                 sender_profile = UserProfile.objects.get(user=request.user)
-                recipient_profile = UserProfile.objects.get(account_number=recipient_account_number)
+                recipient_profile = UserProfile.objects.filter(account_number=recipient_account_number).first()
 
-                if sender_profile.balance >= amount:
-                    # Deduct from sender
-                    sender_profile.balance -= amount
-                    sender_profile.save()
+                # Additional validation: Check if trying to transfer to own account
+                if sender_profile.account_number == recipient_account_number:
+                    messages.error(request, 'Cannot transfer to your own account.')
+                    return render(request, 'transactions/transfer.html', {'form': form})
 
-                    # Add to recipient
+                # Validate recipient name matches the account only if the account exists internally
+                if recipient_profile and recipient_profile.user.username.lower() != recipient_name.lower():
+                    messages.error(request, 'Recipient name does not match the account number.')
+                    return render(request, 'transactions/transfer.html', {'form': form})
+
+                # Validate PIN is 1234 (double check in view)
+                if secret_pin != '1234':
+                    messages.error(request, 'Invalid PIN. Please enter the correct secret PIN (1234).')
+                    return render(request, 'transactions/transfer.html', {'form': form})
+
+                # Validate amount is positive
+                if amount <= 0:
+                    messages.error(request, 'Amount must be greater than zero.')
+                    return render(request, 'transactions/transfer.html', {'form': form})
+
+                # Check if sender has sufficient balance
+                if sender_profile.balance < amount:
+                    messages.error(request, f'Insufficient funds. Your current balance is ${sender_profile.balance}.')
+                    return render(request, 'transactions/transfer.html', {'form': form})
+
+                # All validations passed - Process the transfer
+                # Deduct from sender balance
+                sender_profile.balance -= amount
+                sender_profile.save()
+
+                if recipient_profile:
+                    # Add to recipient balance for internal transfers
                     recipient_profile.balance += amount
                     recipient_profile.save()
 
-                    # Create transaction record for sender
-                    Transaction.objects.create(
-                        user_profile=sender_profile,
-                        transaction_type='transfer',  # Use lowercase for consistency
-                        amount=amount,
-                        recipient_account_number=recipient_account_number,
-                        details=f"Transferred to account {recipient_account_number}"
-                    )
+                # Update bank's total balance (no change, just tracking)
+                bank = Bank.get_bank()
+                bank.update_balance()
 
-                    # Create transaction record for recipient
+                # Create transaction record for sender (recorded in history)
+                Transaction.objects.create(
+                    user_profile=sender_profile,
+                    transaction_type='transfer',
+                    amount=amount,
+                    recipient_account_number=recipient_account_number,
+                    details=f"Transferred ${amount} to {recipient_name} (Account: {recipient_account_number})"
+                )
+
+                if recipient_profile:
+                    # Create transaction record for recipient (recorded in history)
                     Transaction.objects.create(
                         user_profile=recipient_profile,
-                        transaction_type='received',  # Use lowercase for consistency
+                        transaction_type='received',
                         amount=amount,
                         recipient_account_number=sender_profile.account_number,
-                        details=f"Received from account {sender_profile.account_number}"
+                        details=f"Received ${amount} from {sender_profile.user.username} (Account: {sender_profile.account_number})"
                     )
 
-                    messages.success(request, "Transfer successful!")
-                    return redirect('transaction_history')
+                # Show success message
+                messages.success(request, f"✅ Transfer successful! ${amount} has been transferred to {recipient_name} (Account: {recipient_account_number}).")
+                
+                # Redirect to transaction history
+                return redirect('transaction_history')
 
-                else:
-                    form.add_error('amount', 'Insufficient funds')
             except UserProfile.DoesNotExist:
-                form.add_error('recipient_account_number', 'Invalid account number')
-
+                messages.error(request, 'Unable to load your profile. Please contact support.')
+            except Exception as e:
+                messages.error(request, f'An error occurred: {str(e)}')
+        else:
+            # Form validation failed - show errors
+            messages.error(request, 'Please correct the errors below.')
     else:
         form = TransferForm()
 

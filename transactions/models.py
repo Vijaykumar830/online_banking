@@ -5,11 +5,13 @@ from accounts.models import UserProfile
 
 class Transaction(models.Model):
     TRANSACTION_TYPES = (
-        ('Deposit', 'Deposit'),
-        ('Withdrawal', 'Withdrawal'),
-        ('Transfer', 'Transfer'),
+        ('credit', 'Credit'),
+        ('debit', 'Debit'),
+        ('transfer', 'Transfer'),
+        ('received', 'Received'),
+        ('loan', 'Loan'),
     )
-    user_profile = models.ForeignKey(UserProfile, on_delete=models.CASCADE)
+    user_profile = models.ForeignKey(UserProfile, on_delete=models.CASCADE, related_name='transactions')
     recipient_account_number = models.CharField(max_length=20, blank=True, null=True)  # For transfers
     transaction_type = models.CharField(max_length=10, choices=TRANSACTION_TYPES)
     amount = models.DecimalField(max_digits=10, decimal_places=2)

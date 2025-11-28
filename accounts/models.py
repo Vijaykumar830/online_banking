@@ -22,7 +22,9 @@ class UserProfile(models.Model):
         debits = transactions.filter(transaction_type='debit').aggregate(total=models.Sum('amount'))['total'] or Decimal('0.00')
         transfers_out = transactions.filter(transaction_type='transfer').aggregate(total=models.Sum('amount'))['total'] or Decimal('0.00')
         loans = transactions.filter(transaction_type='loan').aggregate(total=models.Sum('amount'))['total'] or Decimal('0.00')
-        transfers_in = Transaction.objects.filter(recipient_account_number=self.account_number, transaction_type='transfer').aggregate(total=models.Sum('amount'))['total'] or Decimal('0.00')
+        # Import here to avoid circular import
+        from transactions.models import Transaction as TransactionModel
+        transfers_in = TransactionModel.objects.filter(recipient_account_number=self.account_number, transaction_type='transfer').aggregate(total=models.Sum('amount'))['total'] or Decimal('0.00')
 
         self.balance = credits + transfers_in - debits - transfers_out - loans
         self.save()
@@ -44,56 +46,14 @@ class Bank(models.Model):
         bank, created = cls.objects.get_or_create(id=1)
         return bank
 
+# Transaction model moved to transactions app to avoid conflicts
+# This stub is kept for migration compatibility but should not be used
+# Use transactions.models.Transaction instead
 class Transaction(models.Model):
-    TRANSACTION_TYPE_CHOICES = [
-        ('credit', 'Credit'),
-        ('debit', 'Debit'),
-        ('transfer', 'Transfer'),
-        ('loan', 'Loan'),
-        ('received', 'Received'),  # Add 'received' type
-    ]
-    user_profile = models.ForeignKey(UserProfile, on_delete=models.CASCADE, related_name='transactions')
-    recipient_account_number = models.CharField(max_length=20, blank=True, null=True)  # For transfers
-    transaction_type = models.CharField(max_length=10, choices=TRANSACTION_TYPE_CHOICES)
-    amount = models.DecimalField(max_digits=15, decimal_places=2)
-    date = models.DateTimeField(auto_now_add=True)
-    description = models.TextField()
-
-    def save(self, *args, **kwargs):
-        # Handle deposits, withdrawals, and transfers
-        if self.transaction_type in ['debit', 'loan', 'transfer']:
-            if self.user_profile.balance < self.amount:
-                raise ValueError("Insufficient balance for the transaction.")
-
-        if self.transaction_type == 'transfer':
-            recipient = UserProfile.objects.get(account_number=self.recipient_account_number)
-            recipient.balance += self.amount
-            recipient.save()
-
-            # Create a corresponding 'received' transaction for the recipient
-            Transaction.objects.create(
-                user_profile=recipient,
-                recipient_account_number=self.user_profile.account_number,
-                transaction_type='received',
-                amount=self.amount,
-                description=f'Received from {self.user_profile.account_number}'
-            )
-
-        # Adjust user's balance based on the transaction type
-        if self.transaction_type in ['debit', 'loan', 'transfer']:
-            self.user_profile.balance -= self.amount
-        elif self.transaction_type == 'credit':
-            self.user_profile.balance += self.amount
-
-        self.user_profile.save()
-
-        # Update bank's total balance after the transaction
-        Bank.get_bank().update_balance()
-
-        # Create a ledger entry for this transaction
-        Ledger.objects.create(user=self.user_profile, transaction=self, balance_after_transaction=self.user_profile.balance)
-
-        super().save(*args, **kwargs)
+    """Stub model for migration compatibility. Use transactions.models.Transaction instead."""
+    class Meta:
+        managed = False  # Don't create database table
+        db_table = 'accounts_transaction'  # Reference the old table if it exists
 
 
 class Loan(models.Model):
@@ -119,7 +79,7 @@ class Loan(models.Model):
 
 class Ledger(models.Model):
     user = models.ForeignKey(UserProfile, on_delete=models.CASCADE)
-    transaction = models.ForeignKey(Transaction, on_delete=models.CASCADE)
+    transaction = models.ForeignKey('transactions.Transaction', on_delete=models.CASCADE)
     balance_after_transaction = models.DecimalField(max_digits=15, decimal_places=2)
     date = models.DateTimeField(auto_now_add=True)
 

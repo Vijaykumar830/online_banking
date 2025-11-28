@@ -1,6 +1,10 @@
 import json
 import os
+import logging
 from decimal import Decimal
+
+import joblib
+from django.conf import settings
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_protect
 from django.contrib.auth.decorators import login_required
@@ -10,6 +14,7 @@ from transactions.models import Transaction
 from accounts.models import UserProfile
 import random
 import re  # For math expression evaluation
+from textwrap import dedent
 
 # Remove the problematic transformers import and model loading
 # from transformers import pipeline
@@ -33,6 +38,62 @@ small_talk_responses = {
 
 # Keeping conversation context
 conversation_context = {}
+logger = logging.getLogger(__name__)
+
+BANKING_FAQ_RESPONSES = {
+    "loan_info": dedent("""\
+        We currently offer:
+        • Personal loans from 10.99% APR up to $20,000
+        • Home loans from 8.49% APR up to $750,000
+        • Education loans from 9.25% APR up to $50,000
+        Let me know the amount and tenure you are considering and I can pre-qualify you!"""),
+    "fixed_deposit": dedent("""\
+        Our fixed deposit slabs:
+        • 3 months – 4.75% p.a.
+        • 6 months – 5.45% p.a.
+        • 12 months – 6.10% p.a.
+        • 36 months – 7.20% p.a.
+        Interest is compounded quarterly and credited to your primary account."""),
+    "card_support": "For lost or stolen cards we immediately block them and issue a replacement in 2 business days. Provide the last 4 digits and I'll start the block request.",
+    "security_tips": "Always enable two-factor authentication, never share OTP/PIN, and verify our HTTPS lock before logging in.",
+    "branch_hours": "Most branches operate Mon–Fri 9:00–17:00 and Sat 9:00–13:00. Digital services remain 24/7.",
+    "support_contact": "You can reach priority support at 1-800-555-0148 or support@onlinebanking.example."
+}
+
+INTENT_KEYWORDS = [
+    ("balance", ["balance", "funds available", "how much money"]),
+    ("transactions", ["statement", "history", "recent transactions", "passbook"]),
+    ("transfer", ["transfer", "send money", "pay someone"]),
+    ("withdraw", ["withdraw", "cash out"]),
+    ("deposit_info", ["deposit cash", "deposit info", "cash deposit", "add money"]),
+    ("loan_info", ["loan", "credit line", "emi", "interest rate"]),
+    ("fixed_deposit", ["fixed deposit", "fd rate", "term deposit"]),
+    ("card_support", ["lost card", "stolen card", "block card", "card issue"]),
+    ("security_tips", ["secure", "safety tips", "fraud", "scam"]),
+    ("branch_hours", ["branch hours", "visit branch", "nearest branch"]),
+    ("support_contact", ["contact support", "customer care", "help desk"]),
+    ("profile", ["profile", "account details", "who am i"]),
+]
+
+def _load_chatbot_model():
+    """Load a lightweight ML model for generating free-form responses."""
+    model_path = getattr(
+        settings,
+        'CHATBOT_MODEL_PATH',
+        os.path.join(settings.BASE_DIR, 'chatbot_response_model.pkl')
+    )
+
+    if not os.path.exists(model_path):
+        logger.warning("Chatbot model file not found at %s", model_path)
+        return None
+
+    try:
+        return joblib.load(model_path)
+    except Exception as exc:  # pragma: no cover - defensive guard
+        logger.error("Failed to load chatbot model: %s", exc)
+        return None
+
+ml_response_model = _load_chatbot_model()
 
 @login_required
 def chatbot(request):
@@ -89,24 +150,19 @@ def handle_chat_message(message, user_profile, request):
     if is_math_problem(message):
         return handle_math_problem(message)
 
-    # Handle balance-related queries
-    if 'balance' in message:
-        return f"Your current balance is ${user_profile.balance}. Let me know if you need anything else! 😊"
-
-    # Handle withdrawal requests
-    if 'withdraw' in message:
-        return handle_withdrawal(message, user_profile)
-
-    # Handle transfer requests
-    if 'transfer' in message:
-        return handle_transfer(message, user_profile)
-
-    # Profile details
-    if 'profile' in message or 'name' in message:
-        return get_profile_info(user_profile)
+    detected_intent = detect_intent(message)
+    if detected_intent:
+        response = execute_intent(detected_intent, message, user_profile, request)
+        if response:
+            return response
 
     # Generate simple response without NLP model
     response = generate_simple_response(message)
+    if response:
+        return response
+
+    # Fall back to lightweight ML model if available
+    response = generate_ml_response(message)
     if response:
         return response
 
@@ -139,6 +195,70 @@ def generate_simple_response(message):
     else:
         return None
 
+def detect_intent(message):
+    normalized = (message or "").lower()
+    for intent, keywords in INTENT_KEYWORDS:
+        if any(keyword in normalized for keyword in keywords):
+            return intent
+    return None
+
+def execute_intent(intent, message, user_profile, request):
+    if intent == "balance":
+        return handle_balance_response(user_profile)
+    if intent == "transactions":
+        return handle_recent_transactions(user_profile)
+    if intent == "transfer":
+        return handle_transfer(message, user_profile)
+    if intent == "withdraw":
+        return handle_withdrawal(message, user_profile)
+    if intent == "deposit_info":
+        return handle_deposit_info(user_profile)
+    if intent == "profile":
+        return get_profile_info(user_profile)
+    if intent in {"loan_info", "fixed_deposit", "card_support", "security_tips", "branch_hours", "support_contact"}:
+        return BANKING_FAQ_RESPONSES.get(intent)
+    return None
+
+def handle_balance_response(user_profile):
+    return (
+        f"Your available balance is ${user_profile.balance}. "
+        "You can transfer, withdraw, or open a fixed deposit right from here—just let me know what you'd like to do next."
+    )
+
+def handle_recent_transactions(user_profile, limit=5):
+    transactions = Transaction.objects.filter(user_profile=user_profile).order_by('-timestamp')[:limit]
+    if not transactions:
+        return "I couldn't find any transactions yet. Once you start transacting, I'll summarize them here for you."
+
+    lines = []
+    for tx in transactions:
+        timestamp = tx.timestamp.strftime('%d %b %H:%M') if tx.timestamp else "N/A"
+        detail_snippet = (tx.details or tx.transaction_type).split('.')[0]
+        lines.append(f"{timestamp} • {tx.transaction_type.title()} • ${tx.amount} • {detail_snippet}")
+    return "Here are your latest transactions:\n" + "\n".join(lines)
+
+def handle_deposit_info(user_profile):
+    return (
+        "To deposit funds instantly you can: \n"
+        "• Use the 'Deposit' option in your dashboard for internal transfers\n"
+        "• Visit any branch/ATM with cash or check\n"
+        "• Share your virtual account number "
+        f"{user_profile.account_number} for incoming transfers.\n"
+        "Tell me the amount and source if you'd like me to pre-fill a deposit request."
+    )
+
+def generate_ml_response(message):
+    """Use the local ML model (if available) to craft a natural reply."""
+    if not ml_response_model:
+        return None
+
+    try:
+        prediction = ml_response_model.predict([message])
+        return prediction[0]
+    except Exception as exc:  # pragma: no cover - defensive guard
+        logger.warning("ML chatbot prediction failed: %s", exc)
+        return None
+
 def handle_withdrawal(message, user_profile):
     try:
         amount = extract_amount_from_message(message)
@@ -151,7 +271,7 @@ def handle_withdrawal(message, user_profile):
 
             Transaction.objects.create(
                 user_profile=user_profile,
-                transaction_type='Withdrawal',
+                transaction_type='debit',
                 amount=amount,
                 details=f"Withdrawn from account {user_profile.account_number}"
             )

@@ -1,13 +1,12 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth import login, authenticate, logout
 from django.contrib.auth.forms import AuthenticationForm
-from .forms import UserRegistrationForm, UserProfileForm, TransferForm
+from .forms import UserRegistrationForm, UserProfileForm
 from .models import UserProfile, Bank
 from django.contrib.auth.decorators import login_required
 from django.db.models import Sum
 import random
 from django.contrib import messages  # For showing alert messages
-from transactions.models import Transaction
 
 
 def register(request):
@@ -30,41 +29,49 @@ def register(request):
     return render(request, 'accounts/register.html', {'form': form, 'profile_form': profile_form})
 
 
-@login_required
-def admin_dashboard(request):
-    # Get the total number of users
-    total_users = UserProfile.objects.count()
-    
-    # Get the total number of transactions
-    total_transactions = Transaction.objects.count()
-    
-    # Calculate the total balance
-    total_balance = sum(user.balance for user in UserProfile.objects.all())
-    
-    # Render the admin_dashboard.html template with the retrieved data
-    return render(request, 'admin_panel/admin_dashboard.html', {
-        'total_users': total_users,
-        'total_transactions': total_transactions,
-        'total_balance': total_balance,
-    })
-
-
 def login_view(request):
+    # If user is already logged in, redirect them
+    if request.user.is_authenticated:
+        if request.user.is_staff:
+            return redirect('/admin_panel/dashboard/')
+        else:
+            return redirect('profile')
+    
     if request.method == 'POST':
-        form = AuthenticationForm(request, data=request.POST)
-        if form.is_valid():
-            username = form.cleaned_data.get('username')
-            password = form.cleaned_data.get('password')
+        username = request.POST.get('username')
+        password = request.POST.get('password')
+        
+        if username and password:
+            # Authenticate the user
             user = authenticate(request, username=username, password=password)
+            
             if user is not None:
+                # User is authenticated, log them in
                 login(request, user)
+                
                 # Check if the user is staff
                 if user.is_staff:
-                    return redirect('admin_dashboard')
+                    # Redirect to admin panel dashboard
+                    return redirect('/admin_panel/dashboard/')
                 else:
-                    return redirect('profile')
+                    # Check if user has a profile
+                    try:
+                        UserProfile.objects.get(user=user)
+                        return redirect('profile')
+                    except UserProfile.DoesNotExist:
+                        messages.warning(request, "Please complete your profile registration.")
+                        return redirect('register')
+            else:
+                # Authentication failed
+                messages.error(request, "Invalid username or password. Please try again.")
+        else:
+            messages.error(request, "Please enter both username and password.")
+        
+        # Create form with POST data for error display
+        form = AuthenticationForm(request, data=request.POST)
     else:
         form = AuthenticationForm()
+    
     return render(request, 'accounts/login.html', {'form': form})
 
 
@@ -79,53 +86,6 @@ def generate_account_number():
     return str(random.randint(1000000000, 9999999999))
 
 
-@login_required
-def transfer(request):
-    if request.method == 'POST':
-        form = TransferForm(request.POST)
-        if form.is_valid():
-            recipient_account_number = form.cleaned_data['recipient_account_number']
-            amount = form.cleaned_data['amount']
-
-            try:
-                sender_profile = get_object_or_404(UserProfile, user=request.user)
-                recipient_profile = get_object_or_404(UserProfile, account_number=recipient_account_number)
-
-                if sender_profile.balance >= amount:
-                    # Deduct from sender
-                    sender_profile.balance -= amount
-                    sender_profile.save()
-
-                    # Add to recipient
-                    recipient_profile.balance += amount
-                    recipient_profile.save()
-
-                    # Record the transaction (optional)
-                    Transaction.objects.create(
-                        sender=sender_profile,
-                        recipient=recipient_profile,
-                        amount=amount,
-                        transaction_type='transfer'
-                    )
-
-                    # Show a success message and redirect
-                    messages.success(request, "Transfer successful!")
-                    return redirect('transaction_success')
-
-                else:
-                    form.add_error('amount', 'Insufficient funds')
-            except UserProfile.DoesNotExist:
-                form.add_error('recipient_account_number', 'Invalid account number')
-
-    else:
-        form = TransferForm()
-
-    return render(request, 'transactions/transfer.html', {'form': form})
-
-
-@login_required
-def transaction_success(request):
-    return render(request, 'transactions/transaction_success.html')
 
 
 @login_required

@@ -54,6 +54,8 @@ def admin_dashboard(request):
         'total_users': total_users,
         'total_transactions': total_transactions,
         'total_balance': total_balance,
+        'traffic_info': {'total_sent': 0, 'total_recv': 0},  # Placeholder for traffic info
+        'device_info': {'system': 'N/A', 'release': 'N/A', 'version': 'N/A', 'architecture': 'N/A'},  # Placeholder for device info
     })
 
 @login_required

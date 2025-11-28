@@ -119,7 +119,7 @@
                     <td>{{ transaction.recipient_account_number }}</td>
                     <td>{{ transaction.details }}</td>
                     <td>{{ transaction.transaction_type }}</td>
-                    <td class="{% if transaction.transaction_type == 'Credit' %}credit{% else %}debit{% endif %}">
+                    <td class="{% if transaction.transaction_type == 'credit' or transaction.transaction_type == 'received' %}credit{% else %}debit{% endif %}">
                         Rs {{ transaction.amount }}
                     </td>
                     <td><span style="color:#0ff;">{{ transaction.timestamp }}</span></td>

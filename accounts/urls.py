@@ -7,7 +7,7 @@ urlpatterns = [
     path('', views.login_view, name='login'),
     path('profile/', views.profile, name='profile'),
     path('logout/', views.logout_view, name='logout'),
-    path('admin_dashboard/', views.admin_dashboard, name='admin_dashboard'),
+    # admin_dashboard is defined in admin_panel/urls.py to avoid conflicts
     path('password-reset/', auth_views.PasswordResetView.as_view(), name='password_reset'),
     path('password-reset/done/', auth_views.PasswordResetDoneView.as_view(), name='password_reset_done'),
     path('reset/<uidb64>/<token>/', auth_views.PasswordResetConfirmView.as_view(), name='password_reset_confirm'),

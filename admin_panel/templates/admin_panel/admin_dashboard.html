@@ -154,9 +154,10 @@
         <div class="sidebar">
             <h2>Admin Panel</h2>
             <ul>
-                <li><a href="{% url 'user_list' %}">Users List</a></li>
-                <li><a href="{% url 'transaction_overview' %}">Transactions</a></li>
-                <li><a href="{% url 'logout' %}">Logout</a></li>
+                <li><a href="{% url 'admin_dashboard' %}">📊 Dashboard</a></li>
+                <li><a href="{% url 'user_list' %}">👥 Users List</a></li>
+                <li><a href="{% url 'transaction_overview' %}">💳 Transactions</a></li>
+                <li><a href="{% url 'logout' %}">🚪 Logout</a></li>
             </ul>
         </div>
 
@@ -198,21 +199,6 @@
                 </ul>
             </div>
 
-            <!-- Traffic Info -->
-            <div class="section traffic-info">
-                <h3>Traffic Details</h3>
-                <p>Sent: {{ traffic_info.total_sent }} bytes</p>
-                <p>Received: {{ traffic_info.total_recv }} bytes</p>
-            </div>
-
-            <!-- Device Info -->
-            <div class="section device-info">
-                <h3>Device Information</h3>
-                <p>System: {{ device_info.system }}</p>
-                <p>Release: {{ device_info.release }}</p>
-                <p>Version: {{ device_info.version }}</p>
-                <p>Architecture: {{ device_info.architecture }}</p>
-            </div>
         </div>
     </div>
     {% endblock %}
